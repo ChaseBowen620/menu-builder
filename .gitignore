@@ -1,0 +1,18 @@
+# Frontend
+frontend/.env
+frontend/.env.*
+frontend/node_modules
+frontend/dist
+frontend/.expo
+frontend/.expo-shared
+
+# Backend
+backend/.env
+backend/.venv
+backend/__pycache__/
+backend/db.sqlite3
+backend/static/
+backend/media/
+
+# Common
+**/.DS_Store

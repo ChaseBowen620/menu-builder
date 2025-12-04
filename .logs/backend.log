@@ -1,0 +1,32 @@
+Watching for file changes with StatReloader
+[03/Dec/2025 22:26:46] "OPTIONS /api/ocr/auth/login/ HTTP/1.1" 200 0
+[03/Dec/2025 22:26:46] "POST /api/ocr/auth/login/ HTTP/1.1" 200 57
+[03/Dec/2025 22:27:06] "POST /api/ocr/openai/ HTTP/1.1" 200 1271
+[03/Dec/2025 22:27:10] "OPTIONS /api/ocr/site/openai/save/ HTTP/1.1" 200 0
+[03/Dec/2025 22:27:36] "POST /api/ocr/site/openai/save/ HTTP/1.1" 200 121
+[03/Dec/2025 22:27:44] "GET /api/ocr/site/Y5tDD-Tj-Fw/ HTTP/1.1" 200 8077
+Not Found: /favicon.ico
+[03/Dec/2025 22:27:44] "GET /favicon.ico HTTP/1.1" 404 2261
+Not Found: /
+[03/Dec/2025 22:28:19] "GET / HTTP/1.1" 404 2210
+Not Found: /
+[03/Dec/2025 22:28:23] "GET / HTTP/1.1" 404 2210
+[03/Dec/2025 22:34:12] "POST /api/ocr/openai/ HTTP/1.1" 200 1675
+[03/Dec/2025 22:34:48] "POST /api/ocr/site/openai/save/ HTTP/1.1" 200 121
+[03/Dec/2025 22:34:53] "GET /api/ocr/site/7G3NHlM0Zxc/ HTTP/1.1" 200 4948
+Not Found: /
+[03/Dec/2025 23:13:35] "GET / HTTP/1.1" 404 2210
+Not Found: /
+[04/Dec/2025 00:36:21] "GET / HTTP/1.1" 404 2176
+Not Found: /
+[04/Dec/2025 00:36:23] "GET / HTTP/1.1" 404 2176
+[04/Dec/2025 00:38:05] code 400, message Bad HTTP/0.9 request type ('\x16\x03\x01\x00{\x01\x00\x00w\x03\x03Óý\x05©\x92b=9\x9fJ¬u\x94£á>)\x12©6RßØ¦£qô\x8fSº{ì\x00\x00\x1aÀ/À+À\x11À\x07À\x13À')
+[04/Dec/2025 00:38:05] You're accessing the development server over HTTPS, but it only supports HTTP.
+[04/Dec/2025 00:39:09] code 400, message Bad request syntax ('SSH-2.0-Go')
+[04/Dec/2025 00:39:09] "SSH-2.0-Go" 400 -
+[04/Dec/2025 00:39:29] code 400, message Bad request version ('À\x14À')
+[04/Dec/2025 00:39:29] You're accessing the development server over HTTPS, but it only supports HTTP.
+[04/Dec/2025 02:50:29] code 400, message Bad request version ('À\x14À')
+[04/Dec/2025 02:50:29] You're accessing the development server over HTTPS, but it only supports HTTP.
+[04/Dec/2025 02:50:29] code 400, message Bad request syntax ('MGLNDD_50.18.120.39_8000')
+[04/Dec/2025 02:50:29] "MGLNDD_50.18.120.39_8000" 400 -

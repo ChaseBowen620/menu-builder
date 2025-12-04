@@ -1,0 +1,34 @@
+{
+  "expo": {
+    "name": "Menu OCR",
+    "slug": "menu-ocr",
+    "scheme": "menuocr",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "web": {
+      "output": "static"
+    },
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "plugins": [
+      "expo-router"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "extra": {
+      "router": {
+        "origin": false
+      },
+      "eas": {
+        "projectId": "d5fff00d-6a08-422c-b40d-cc6520846f22"
+      }
+    },
+    "owner": "chasecbowen"
+  }
+}
