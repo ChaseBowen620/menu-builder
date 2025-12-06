@@ -5,6 +5,7 @@ frontend/node_modules
 frontend/dist
 frontend/.expo
 frontend/.expo-shared
+frontend/expo-env.d.ts
 
 # Backend
 backend/.env
@@ -16,3 +17,6 @@ backend/media/
 
 # Common
 **/.DS_Store
+/scripts
+/.logs
+/.pids
