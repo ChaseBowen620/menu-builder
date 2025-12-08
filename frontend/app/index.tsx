@@ -1,5 +1,7 @@
+// Allow using process.env with Expo public env vars in TypeScript without @types/node
+declare const process: any;
 import React, { useEffect, useState } from "react";
-import { View, Text, Button, Image, ScrollView, ActivityIndicator, Alert, Platform } from "react-native";
+import { View, Text, Button, Image, ScrollView, ActivityIndicator, Alert, Platform, TextInput } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 
 const API_URL = process.env.EXPO_PUBLIC_API_URL || "http://127.0.0.1:8000";
@@ -8,16 +10,12 @@ export default function Index() {
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [resultLines, setResultLines] = useState<string[] | null>(null);
+  const [bizName, setBizName] = useState<string>("");
+  const [bizCity, setBizCity] = useState<string>("");
+  const [bizState, setBizState] = useState<string>("");
+  const [bizMeta, setBizMeta] = useState<any | null>(null);
 
-  useEffect(() => {
-    if (Platform.OS === "web" && typeof window !== "undefined" && window.localStorage) {
-      const username = window.localStorage.getItem("menu_user") || "";
-      const password = window.localStorage.getItem("menu_pass") || "";
-      if (!username || !password) {
-        window.location.href = "/login";
-      }
-    }
-  }, []);
+  // Auth redirect handled at the layout level
 
   const pickImage = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -52,12 +50,14 @@ export default function Index() {
         const fileType = (blob as any)?.type || "image/jpeg";
         form.append("image", blob, filename);
       } else {
-        form.append("image", {
-          // @ts-ignore - React Native FormData file
-          uri: imageUri,
-          type: "image/jpeg",
-          name: filename
-        });
+        form.append(
+          "image",
+          {
+            uri: imageUri,
+            type: "image/jpeg",
+            name: filename
+          } as any
+        );
       }
       const resp = await fetch(`${API_URL}/api/ocr/openai/`, {
         method: "POST",
@@ -81,7 +81,63 @@ export default function Index() {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }}>
-      <Text style={{ fontSize: 24, fontWeight: "600" }}>Import menu from image</Text>
+      <Text style={{ fontSize: 24, fontWeight: "600" }}>Create a new webpage</Text>
+      <View style={{ gap: 8 }}>
+        <Text>Restaurant name</Text>
+        <TextInput
+          value={bizName}
+          onChangeText={setBizName}
+          placeholder="e.g., Acme Bistro"
+          style={{ borderWidth: 1, borderColor: "#ccc", padding: 10, borderRadius: 6 }}
+        />
+      </View>
+      <View style={{ flexDirection: "row", gap: 12 }}>
+        <View style={{ flex: 1, gap: 8 }}>
+          <Text>City</Text>
+          <TextInput
+            value={bizCity}
+            onChangeText={setBizCity}
+            placeholder="City"
+            style={{ borderWidth: 1, borderColor: "#ccc", padding: 10, borderRadius: 6 }}
+          />
+        </View>
+        <View style={{ width: 120, gap: 8 }}>
+          <Text>State</Text>
+          <TextInput
+            value={bizState}
+            onChangeText={setBizState}
+            placeholder="State"
+            style={{ borderWidth: 1, borderColor: "#ccc", padding: 10, borderRadius: 6 }}
+          />
+        </View>
+      </View>
+      <View style={{ flexDirection: "row", gap: 12 }}>
+        <Button
+          title="Fetch business details"
+          onPress={async () => {
+            try {
+              if (!bizName || !bizCity || !bizState) {
+                Alert.alert("Missing info", "Please enter name, city, and state.");
+                return;
+              }
+              const resp = await fetch(`${API_URL}/api/ocr/business/meta/`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "Accept": "application/json" },
+                body: JSON.stringify({ name: bizName, city: bizCity, state: bizState }),
+              });
+              if (!resp.ok) {
+                const t = await resp.text();
+                throw new Error(t);
+              }
+              const data = await resp.json();
+              setBizMeta(data?.meta || null);
+              Alert.alert("Business details fetched", "We found some information for your homepage.");
+            } catch (e: any) {
+              Alert.alert("Lookup failed", e?.message || String(e));
+            }
+          }}
+        />
+      </View>
       <View style={{ flexDirection: "row", gap: 12 }}>
         <Button title="Pick Image" onPress={pickImage} />
         <Button title="Extract Text" onPress={uploadImage} disabled={!imageUri || uploading} />
@@ -104,6 +160,28 @@ export default function Index() {
       {resultLines && (
         <View style={{ gap: 8 }}>
           <Text style={{ fontSize: 18, fontWeight: "600" }}>Extracted text</Text>
+          {bizMeta && (
+            <View style={{ backgroundColor: "#f6f8fa", padding: 12, borderRadius: 8, borderWidth: 1, borderColor: "#e5e7eb" }}>
+              <Text style={{ fontWeight: "600", marginBottom: 6 }}>Homepage details</Text>
+              <Text>Name: {bizMeta?.name || "-"}</Text>
+              {bizMeta?.location ? <Text>Address: {bizMeta.location}</Text> : null}
+              {bizMeta?.phone ? <Text>Phone: {bizMeta.phone}</Text> : null}
+              {bizMeta?.email ? <Text>Email: {bizMeta.email}</Text> : null}
+              {bizMeta?.hours ? <Text>Hours: {bizMeta.hours}</Text> : null}
+              {bizMeta?.website ? <Text>Website: {bizMeta.website}</Text> : null}
+              {bizMeta?.description ? <Text>Description: {bizMeta.description}</Text> : null}
+              {Array.isArray(bizMeta?.images) && bizMeta.images.length > 0 && (
+                <View style={{ marginTop: 8, gap: 8 }}>
+                  <Text style={{ fontWeight: "600" }}>Images</Text>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                    {bizMeta.images.slice(0, 3).map((u: string, i: number) => (
+                      <Image key={i} source={{ uri: u }} style={{ width: 120, height: 80, borderRadius: 6, backgroundColor: "#eee" }} />
+                    ))}
+                  </View>
+                </View>
+              )}
+            </View>
+          )}
           <View style={{ backgroundColor: "#fafafa", padding: 12, borderRadius: 8 }}>
             {resultLines.length === 0 ? (
               <Text style={{ color: "#666" }}>No text detected.</Text>
@@ -133,10 +211,26 @@ export default function Index() {
                       }
                       return;
                     }
+                    // Optionally fetch meta now if not yet fetched and user filled fields
+                    let metaToSend = bizMeta;
+                    if (!metaToSend && bizName && bizCity && bizState) {
+                      try {
+                        const look = await fetch(`${API_URL}/api/ocr/business/meta/`, {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json", "Accept": "application/json" },
+                          body: JSON.stringify({ name: bizName, city: bizCity, state: bizState }),
+                        });
+                        if (look.ok) {
+                          const d = await look.json();
+                          metaToSend = d?.meta || null;
+                          setBizMeta(metaToSend);
+                        }
+                      } catch {}
+                    }
                     const resp = await fetch(`${API_URL}/api/ocr/site/openai/save/`, {
                       method: "POST",
                       headers: { "Content-Type": "application/json", "Accept": "application/json" },
-                      body: JSON.stringify({ username, password, lines: resultLines }),
+                      body: JSON.stringify({ username, password, lines: resultLines, meta: metaToSend || undefined }),
                     });
                     if (!resp.ok) {
                       const t = await resp.text();
