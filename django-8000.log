@@ -1,0 +1,14 @@
+Watching for file changes with StatReloader
+[10/Dec/2025 03:44:41] "GET /api/ocr/site/SLAI5o9wx7o/ HTTP/1.1" 200 18403
+Not Found: /favicon.ico
+[10/Dec/2025 03:44:42] "GET /favicon.ico HTTP/1.1" 404 2266
+[10/Dec/2025 03:44:44] "GET /api/ocr/site/SLAI5o9wx7o/ HTTP/1.1" 200 18403
+Not Found: /favicon.ico
+[10/Dec/2025 03:44:44] "GET /favicon.ico HTTP/1.1" 404 2266
+[10/Dec/2025 03:44:52] "POST /api/ocr/sites/list/ HTTP/1.1" 200 5436
+[10/Dec/2025 03:44:55] "GET /api/ocr/site/SLAI5o9wx7o/ HTTP/1.1" 200 18403
+Not Found: /favicon.ico
+[10/Dec/2025 03:44:56] "GET /favicon.ico HTTP/1.1" 404 2266
+[10/Dec/2025 03:44:59] "GET /api/ocr/site/SLAI5o9wx7o/ HTTP/1.1" 200 18403
+Not Found: /favicon.ico
+[10/Dec/2025 03:44:59] "GET /favicon.ico HTTP/1.1" 404 2266
