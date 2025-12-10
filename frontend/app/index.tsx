@@ -16,6 +16,20 @@ export default function Index() {
   const [bizMeta, setBizMeta] = useState<any | null>(null);
 
   // Auth redirect handled at the layout level
+  useEffect(() => {
+    // Basic env debug
+    // eslint-disable-next-line no-console
+    console.log("[env] EXPO_PUBLIC_API_URL =", process?.env?.EXPO_PUBLIC_API_URL);
+    // eslint-disable-next-line no-console
+    console.log("[env] API_URL (effective) =", API_URL);
+  }, []);
+
+  useEffect(() => {
+    if (bizMeta) {
+      // eslint-disable-next-line no-console
+      console.log("[biz-meta] meta set", bizMeta);
+    }
+  }, [bizMeta]);
 
   const pickImage = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -53,9 +67,9 @@ export default function Index() {
         form.append(
           "image",
           {
-            uri: imageUri,
-            type: "image/jpeg",
-            name: filename
+          uri: imageUri,
+          type: "image/jpeg",
+          name: filename
           } as any
         );
       }
@@ -120,19 +134,63 @@ export default function Index() {
                 Alert.alert("Missing info", "Please enter name, city, and state.");
                 return;
               }
-              const resp = await fetch(`${API_URL}/api/ocr/business/meta/`, {
+              const url = `${API_URL}/api/ocr/business/meta/`;
+              const payload = { name: bizName, city: bizCity, state: bizState };
+              // eslint-disable-next-line no-console
+              console.log("[biz-meta] POST", url, payload);
+              const resp = await fetch(url, {
                 method: "POST",
                 headers: { "Content-Type": "application/json", "Accept": "application/json" },
-                body: JSON.stringify({ name: bizName, city: bizCity, state: bizState }),
+                body: JSON.stringify(payload),
               });
+              // eslint-disable-next-line no-console
+              console.log("[biz-meta] response status", resp.status);
               if (!resp.ok) {
                 const t = await resp.text();
+                // eslint-disable-next-line no-console
+                console.error("[biz-meta] error body:", t);
                 throw new Error(t);
               }
               const data = await resp.json();
-              setBizMeta(data?.meta || null);
+              // eslint-disable-next-line no-console
+              console.log("[biz-meta] response json", data);
+              const meta = data?.meta || null;
+              setBizMeta(meta);
+              // Try Google CSE images endpoint if meta is present
+              try {
+                const imgUrl = `${API_URL}/api/ocr/business/images/`;
+                const imgPayload = { name: meta?.name || bizName, city: bizCity, state: bizState };
+                // eslint-disable-next-line no-console
+                console.log("[biz-images] POST", imgUrl, imgPayload);
+                const imgResp = await fetch(imgUrl, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json", "Accept": "application/json" },
+                  body: JSON.stringify(imgPayload),
+                });
+                // eslint-disable-next-line no-console
+                console.log("[biz-images] response status", imgResp.status);
+                if (imgResp.ok) {
+                  const imgData = await imgResp.json();
+                  // eslint-disable-next-line no-console
+                  console.log("[biz-images] response json", imgData);
+                  if (Array.isArray(imgData?.images) && imgData.images.length > 0) {
+                    // eslint-disable-next-line no-console
+                    console.log("[biz-images] using images", imgData.images);
+                    setBizMeta((prev: any) => ({ ...(prev || {}), images: imgData.images }));
+                  }
+                } else {
+                  const t = await imgResp.text();
+                  // eslint-disable-next-line no-console
+                  console.error("[biz-images] error body", t);
+                }
+              } catch (e) {
+                // eslint-disable-next-line no-console
+                console.warn("[biz-images] lookup failed", e);
+              }
               Alert.alert("Business details fetched", "We found some information for your homepage.");
             } catch (e: any) {
+              // eslint-disable-next-line no-console
+              console.error("[biz-meta] fetch failed", e);
               Alert.alert("Lookup failed", e?.message || String(e));
             }
           }}
@@ -175,7 +233,15 @@ export default function Index() {
                   <Text style={{ fontWeight: "600" }}>Images</Text>
                   <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                     {bizMeta.images.slice(0, 3).map((u: string, i: number) => (
-                      <Image key={i} source={{ uri: u }} style={{ width: 120, height: 80, borderRadius: 6, backgroundColor: "#eee" }} />
+                      <Image
+                        key={i}
+                        source={{ uri: u }}
+                        style={{ width: 120, height: 80, borderRadius: 6, backgroundColor: "#eee" }}
+                        // eslint-disable-next-line no-console
+                        onLoad={() => console.log("[biz-images] preview loaded", u)}
+                        // eslint-disable-next-line no-console
+                        onError={(e) => console.error("[biz-images] preview load error", u, e?.nativeEvent)}
+                      />
                     ))}
                   </View>
                 </View>
@@ -215,28 +281,50 @@ export default function Index() {
                     let metaToSend = bizMeta;
                     if (!metaToSend && bizName && bizCity && bizState) {
                       try {
-                        const look = await fetch(`${API_URL}/api/ocr/business/meta/`, {
+                        const lookUrl = `${API_URL}/api/ocr/business/meta/`;
+                        const lookPayload = { name: bizName, city: bizCity, state: bizState };
+                        // eslint-disable-next-line no-console
+                        console.log("[save] lazy biz-meta POST", lookUrl, lookPayload);
+                        const look = await fetch(lookUrl, {
                           method: "POST",
                           headers: { "Content-Type": "application/json", "Accept": "application/json" },
-                          body: JSON.stringify({ name: bizName, city: bizCity, state: bizState }),
+                          body: JSON.stringify(lookPayload),
                         });
+                        // eslint-disable-next-line no-console
+                        console.log("[save] lazy biz-meta status", look.status);
                         if (look.ok) {
                           const d = await look.json();
+                           // eslint-disable-next-line no-console
+                           console.log("[save] lazy biz-meta json", d);
                           metaToSend = d?.meta || null;
                           setBizMeta(metaToSend);
+                        } else {
+                           const t = await look.text();
+                           // eslint-disable-next-line no-console
+                           console.error("[save] lazy biz-meta error body", t);
                         }
                       } catch {}
                     }
-                    const resp = await fetch(`${API_URL}/api/ocr/site/openai/save/`, {
+                    const saveUrl = `${API_URL}/api/ocr/site/openai/save/`;
+                    const savePayload = { username, password, lines: resultLines, meta: metaToSend || undefined };
+                    // eslint-disable-next-line no-console
+                    console.log("[save] POST", saveUrl, savePayload);
+                    const resp = await fetch(saveUrl, {
                       method: "POST",
                       headers: { "Content-Type": "application/json", "Accept": "application/json" },
-                      body: JSON.stringify({ username, password, lines: resultLines, meta: metaToSend || undefined }),
+                      body: JSON.stringify(savePayload),
                     });
+                    // eslint-disable-next-line no-console
+                    console.log("[save] response status", resp.status);
                     if (!resp.ok) {
                       const t = await resp.text();
+                      // eslint-disable-next-line no-console
+                      console.error("[save] error body", t);
                       throw new Error(t);
                     }
                     const data = await resp.json();
+                    // eslint-disable-next-line no-console
+                    console.log("[save] response json", data);
                     const url = data?.site_url;
                     if (url) {
                       window.open(url, "_blank");

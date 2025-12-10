@@ -10,6 +10,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.contrib.auth import get_user_model, authenticate
 from django.db import transaction
 from django.urls import reverse
+from django.conf import settings
 
 from .models import MenuSite
 import json
@@ -29,6 +30,10 @@ try:
 except Exception:  # pragma: no cover
     Image = None
 
+try:
+    import requests  # type: ignore
+except Exception:
+    requests = None  # type: ignore
 
 def _tesseract_available() -> bool:
     try:
@@ -386,7 +391,7 @@ def _openai_lookup_business_info(name: str, city: str, state: str) -> Dict[str, 
             "name": name.strip(),
             "description": "Welcome to our restaurant. Explore our menu below.",
             "hours": None,
-            "location": f"{city.strip()}, {state.strip()}",
+            "location": f"{city.strip()}, {state.strip()}".strip(", "),
             "phone": None,
             "email": None,
             "website": None,
@@ -395,6 +400,45 @@ def _openai_lookup_business_info(name: str, city: str, state: str) -> Dict[str, 
     model = os.environ.get("OPENAI_TEXT_MODEL", os.environ.get("OPENAI_VISION_MODEL", "gpt-4o-mini"))
     if client is None:
         return base_defaults()
+    import json as _json
+    instruction = (
+        "You are given a restaurant business name and its city/state. "
+        "Provide likely business details as structured JSON. "
+        "Important constraints:\n"
+        "- DO NOT include any image URLs or media. This prompt is ONLY for textual business info.\n"
+        "- Return STRICT JSON ONLY with the EXACT keys: "
+        "name (string), description (string), hours (string or null), location (string or null), "
+        "phone (string or null), email (string or null), website (string or null).\n"
+        "- If a value is unknown or uncertain, set it to null. Do not invent data.\n"
+        "- Do not include extra keys, comments, or explanations."
+    )
+    payload = _json.dumps({"name": name, "city": city, "state": state})
+    try:
+        resp = client.chat.completions.create(
+            model=model,
+            messages=[{"role": "user", "content": f"{instruction}\n\nINPUT JSON:\n{payload}"}],
+            temperature=0,
+            response_format={"type": "json_object"},
+        )
+    except Exception:
+        resp = client.chat.completions.create(
+            model=model,
+            messages=[{"role": "user", "content": f"{instruction}\n\nINPUT JSON:\n{payload}"}],
+            temperature=0,
+        )
+    content = (resp.choices[0].message.content or "").strip()
+    try:
+        parsed = _json.loads(content)
+    except Exception:
+        parsed = {}
+    out = base_defaults()
+    for k in ["name", "description", "hours", "location", "phone", "email", "website"]:
+        if k in parsed:
+            val = parsed.get(k)
+            out[k] = None if val in ("", None) else str(val)
+    if not out.get("description"):
+        out["description"] = base_defaults()["description"]
+    return out
 def _openai_lookup_business_images(name: str, city: str, state: str) -> List[str]:
     """
     Use OpenAI to suggest three public image URLs for the business based on name and city/state.
@@ -406,10 +450,13 @@ def _openai_lookup_business_images(name: str, city: str, state: str) -> List[str
     model = os.environ.get("OPENAI_TEXT_MODEL", os.environ.get("OPENAI_VISION_MODEL", "gpt-4o-mini"))
     import json as _json
     instruction = (
-        "Given a restaurant name and its city/state, provide three public image URLs that likely depict the business "
-        "(e.g., from official sites, social pages, or review platforms). "
-        "Return STRICT JSON ONLY with key 'images' as an array of up to 3 https URLs. "
-        "Only include links you reasonably believe are public and stable."
+        "Given a restaurant name and its city/state, provide three public image URLs that likely depict the business. "
+        "Use only stable, publicly accessible HTTPS links (e.g., official sites, social pages, or review platforms). "
+        "Important constraints:\n"
+        "- This prompt is ONLY for image links. Do NOT include any other fields.\n"
+        "- Return STRICT JSON ONLY with the EXACT key 'images' as an array of up to 3 https URLs.\n"
+        "- Prefer direct .jpg/.jpeg/.png links if possible; avoid redirects and data-URIs.\n"
+        "- Do not include comments or additional keys."
     )
     payload = _json.dumps({"name": name, "city": city, "state": state})
     try:
@@ -440,80 +487,6 @@ def _openai_lookup_business_images(name: str, city: str, state: str) -> List[str
         return urls[:3]
     except Exception:
         return []
-    import json as _json
-    instruction = (
-        "Given a restaurant business name and city/state, research and return likely business details.\n"
-        "Return STRICT JSON ONLY with keys: name (string), description (string), hours (string or null), "
-        "location (string or null), phone (string or null), email (string or null), website (string or null). "
-        "If unknown, use null. Do not add extra keys or commentary."
-    )
-    payload = _json.dumps({"name": name, "city": city, "state": state})
-    try:
-        resp = client.chat.completions.create(
-            model=model,
-            messages=[{"role": "user", "content": f"{instruction}\n\nINPUT JSON:\n{payload}"}],
-            temperature=0,
-            response_format={"type": "json_object"},
-        )
-    except Exception:
-        resp = client.chat.completions.create(
-            model=model,
-            messages=[{"role": "user", "content": f"{instruction}\n\nINPUT JSON:\n{payload}"}],
-            temperature=0,
-        )
-    content = (resp.choices[0].message.content or "").strip()
-    try:
-        parsed = _json.loads(content)
-        out = base_defaults()
-        for k in ["name", "description", "hours", "location", "phone", "email", "website"]:
-            if k in parsed:
-                val = parsed.get(k)
-                out[k] = None if val in ("", None) else str(val)
-        if not out.get("description"):
-            out["description"] = base_defaults()["description"]
-        return out
-    except Exception:
-        return base_defaults()
-    import json as _json
-    instruction = (
-        "From these OCR text lines of a restaurant menu, extract homepage metadata.\n"
-        "Return STRICT JSON ONLY with keys: name (string), description (string), hours (string or null), "
-        "location (string or null), phone (string or null), website (string or null). "
-        "If a field is unknown, use null. Do not add extra keys or commentary."
-    )
-    payload = _json.dumps({"lines": lines})
-    try:
-        resp = client.chat.completions.create(
-            model=model,
-            messages=[{"role": "user", "content": f"{instruction}\n\nLINES JSON:\n{payload}"}],
-            temperature=0,
-            response_format={"type": "json_object"},
-        )
-    except Exception:
-        resp = client.chat.completions.create(
-            model=model,
-            messages=[{"role": "user", "content": f"{instruction}\n\nLINES JSON:\n{payload}"}],
-            temperature=0,
-        )
-    content = (resp.choices[0].message.content or "").strip()
-    try:
-        parsed = _json.loads(content)
-        name = str(parsed.get("name") or "").strip()
-        description = str(parsed.get("description") or "").strip() or "Welcome to our restaurant. Explore our menu below."
-        hours = parsed.get("hours")
-        location = parsed.get("location")
-        phone = parsed.get("phone")
-        website = parsed.get("website")
-        return {
-            "name": name,
-            "description": description,
-            "hours": None if hours in ("", None) else str(hours),
-            "location": None if location in ("", None) else str(location),
-            "phone": None if phone in ("", None) else str(phone),
-            "website": None if website in ("", None) else str(website),
-        }
-    except Exception:
-        return _heuristic()
 def _render_menu_html(items: List[Dict[str, Any]]) -> str:
     # Very simple, self-contained HTML/CSS
     def fmt_price(p: Optional[float]) -> str:
@@ -654,6 +627,23 @@ def _render_catalog_html(catalog: Dict[str, Any], theme: Optional[Dict[str, str]
     home_location = (meta or {}).get("location") if isinstance(meta, dict) else None
     home_phone = (meta or {}).get("phone") if isinstance(meta, dict) else None
     home_website = (meta or {}).get("website") if isinstance(meta, dict) else None
+    # Build Google Maps link for location
+    maps_href = ""
+    if isinstance(home_location, str) and home_location.strip():
+        try:
+            from urllib.parse import quote_plus  # type: ignore
+            maps_href = f"https://www.google.com/maps/search/?api=1&query={quote_plus(home_location)}"
+        except Exception:
+            maps_href = ""
+    images_html = ""
+    if isinstance(meta, dict):
+        try:
+            imgs = [str(u).strip() for u in (meta.get("images") or [])]
+            imgs = [u for u in imgs if u.startswith("http")]
+            if imgs:
+                images_html = "<div class='hero-images'>" + "".join([f"<img alt='Photo' src='{u}' />" for u in imgs[:3]]) + "</div>"
+        except Exception:
+            images_html = ""
     sections: List[str] = []
     for cat in catalog.get("categories", []):
         cname = str(cat.get("name") or "Menu")
@@ -742,12 +732,11 @@ def _render_catalog_html(catalog: Dict[str, Any], theme: Optional[Dict[str, str]
     <section id="home" class="hero">
       <h1>{title_text}</h1>
       {"<p class='desc'>" + home_desc + "</p>" if home_desc else ""}
-      {"".join([f"<div class='hero-images'>" + "".join([f\"<img alt='Photo' src='{u}' />\" for u in (meta.get('images') or [])]) + "</div>"]) if (isinstance(meta, dict) and meta.get("images")) else ""}
+      {images_html}
       <div class="chips">
         {"<span class='chip'>⏰ " + str(home_hours) + "</span>" if home_hours else ""}
-        {"<span class='chip'>📍 " + str(home_location) + "</span>" if home_location else ""}
+        {("<a class='chip link' target='_blank' href='" + maps_href + "'>📍 " + str(home_location) + "</a>") if maps_href else ("<span class='chip'>📍 " + str(home_location) + "</span>" if home_location else "")}
         {"<span class='chip'>☎ " + str(home_phone) + "</span>" if home_phone else ""}
-        {"<a class='chip link' target='_blank' href='" + str(home_website) + "'>🌐 Website</a>" if home_website else ""}
       </div>
     </section>
     <section id="menu">
@@ -891,10 +880,11 @@ def _render_catalog_html(catalog: Dict[str, Any], theme: Optional[Dict[str, str]
           .map(it => ({{ name: it.name, description: it.description || null, price: it.price, quantity: parseInt(it.quantity||0,10)||0 }}));
         if (!cart.length) {{ alert("Your cart is empty or contains non-payable items."); return; }}
         try {{
+          const currentUrl = window.location.href.split('#')[0];
           const resp = await fetch("/api/ocr/stripe/checkout/", {{
             method: "POST",
             headers: {{ "Content-Type": "application/json", "Accept": "application/json" }},
-            body: JSON.stringify({{ items: cart }}),
+            body: JSON.stringify({{ items: cart, return_url: currentUrl }}),
           }});
           if (!resp.ok) {{
             const t = await resp.text();
@@ -1053,7 +1043,7 @@ def save_openai_site(request: HttpRequest):
         if not lines:
             return JsonResponse({"detail": "Provide lines[] or an image file"}, status=400)
 
-        # Build catalog and HTML
+        # Build catalog and HTML (first pass, may localize images after we get a slug)
         catalog = _openai_extract_catalog_from_lines(lines)
         html = _render_catalog_html(catalog, theme, meta)
 
@@ -1072,8 +1062,19 @@ def save_openai_site(request: HttpRequest):
                     if auth_user is None or auth_user.pk != user.pk:
                         return JsonResponse({"detail": "Invalid credentials"}, status=401)
 
-        # Save MenuSite
+        # Save MenuSite (first)
         site = MenuSite.objects.create(owner=user, html=html)
+
+        # Localize images (download and point to /media/) and update the HTML if applicable
+        try:
+            if isinstance(meta, dict) and meta.get("images"):
+                meta_local = _localize_meta_images(meta, site.slug)
+                if meta_local.get("images") != meta.get("images"):
+                    html2 = _render_catalog_html(catalog, theme, meta_local)
+                    site.html = html2
+                    site.save(update_fields=["html"])
+        except Exception:
+            pass
         # Build absolute URL if possible
         try:
             path = reverse("view_menu_site", kwargs={"slug": site.slug})
@@ -1105,6 +1106,7 @@ def stripe_checkout(request: HttpRequest):
         if request.content_type and "application/json" in request.content_type:
             payload = json.loads(request.body.decode("utf-8") or "{}")
         items = payload.get("items") or []
+        return_url = str(payload.get("return_url") or "").strip()
         if not isinstance(items, list):
             return JsonResponse({"detail": "items must be an array"}, status=400)
         line_items: List[Dict[str, Any]] = []
@@ -1132,8 +1134,13 @@ def stripe_checkout(request: HttpRequest):
             return JsonResponse({"detail": "No payable items"}, status=400)
         stripe.api_key = secret_key
         base = f"{request.scheme}://{request.get_host()}"
-        success_url = f"{base}/api/ocr/site/success/?session_id={{CHECKOUT_SESSION_ID}}"
-        cancel_url = f"{base}/api/ocr/site/cancel/"
+        # Prefer client-provided return_url to send user back to the generated site page
+        if return_url.startswith("http://") or return_url.startswith("https://"):
+            success_url = return_url
+            cancel_url = return_url
+        else:
+            success_url = f"{base}/api/ocr/site/success/?session_id={{CHECKOUT_SESSION_ID}}"
+            cancel_url = f"{base}/api/ocr/site/cancel/"
         session = stripe.checkout.Session.create(
             mode="payment",
             line_items=line_items,
@@ -1228,6 +1235,120 @@ def business_meta_lookup(request: HttpRequest):
         return JsonResponse({"meta": meta})
     except Exception as exc:
         return JsonResponse({"detail": f"Meta lookup error: {exc}"}, status=500)
+def _google_cse_image_search(name: str, city: str, state: str, num: int = 3) -> List[str]:
+    api_key = os.environ.get("GOOGLE_API_KEY")
+    cx = os.environ.get("GOOGLE_CSE_ID")
+    if not api_key or not cx:
+        return []
+    import urllib.parse
+    q = f"{name} {city} {state}".strip()
+    params = {
+        "q": q,
+        "searchType": "image",
+        "num": str(max(1, min(num, 10))),
+        "safe": "active",
+        "key": api_key,
+        "cx": cx,
+    }
+    url = "https://customsearch.googleapis.com/customsearch/v1?" + urllib.parse.urlencode(params)
+    try:
+        resp = requests.get(url, timeout=10) if requests else None
+        if resp is None or resp.status_code != 200:
+            return []
+        data = resp.json()
+        items = data.get("items") or []
+        urls: List[str] = []
+        for it in items:
+            link = str(it.get("link") or "").strip()
+            if link.startswith("http://") or link.startswith("https://"):
+                urls.append(link)
+        return urls[:num]
+    except Exception:
+        return []
+def _validate_image_urls(urls: List[str], max_count: int = 3) -> List[str]:
+    out: List[str] = []
+    if not urls:
+        return out
+    for u in urls:
+        if len(out) >= max_count:
+            break
+        try:
+            if requests is None:
+                out.append(u)
+                continue
+            head = requests.head(u, timeout=6, allow_redirects=True)
+            ctype = head.headers.get("Content-Type", "")
+            if head.status_code == 200 and ("image/" in ctype or u.lower().endswith((".jpg", ".jpeg", ".png", ".webp"))):
+                out.append(u)
+        except Exception:
+            continue
+    return out
+def _localize_meta_images(meta: Dict[str, Any], site_slug: str) -> Dict[str, Any]:
+    """
+    Download images listed in meta['images'] and store under MEDIA_ROOT/menu_sites/<slug>/,
+    returning a modified meta with images pointing at /media/... paths.
+    """
+    try:
+        imgs = [str(u).strip() for u in (meta.get("images") or [])]
+        imgs = [u for u in imgs if u.startswith("http")]
+        if not imgs:
+            return meta
+        media_root = getattr(settings, "MEDIA_ROOT", None)
+        media_url = getattr(settings, "MEDIA_URL", "/media/")
+        if not media_root:
+            return meta
+        import os as _os
+        _dir = _os.path.join(str(media_root), "menu_sites", site_slug)
+        _os.makedirs(_dir, exist_ok=True)
+        out_urls: List[str] = []
+        for idx, u in enumerate(imgs[:3], start=1):
+            try:
+                if requests is None:
+                    break
+                r = requests.get(u, timeout=10, stream=True)
+                ctype = r.headers.get("Content-Type", "")
+                if r.status_code != 200 or ("image/" not in ctype and not u.lower().endswith((".jpg", ".jpeg", ".png", ".webp"))):
+                    continue
+                ext = ".jpg"
+                if "png" in ctype or u.lower().endswith(".png"):
+                    ext = ".png"
+                elif "webp" in ctype or u.lower().endswith(".webp"):
+                    ext = ".webp"
+                elif u.lower().endswith(".jpeg"):
+                    ext = ".jpeg"
+                fname = f"img{idx}{ext}"
+                fpath = _os.path.join(_dir, fname)
+                with open(fpath, "wb") as f:
+                    for chunk in r.iter_content(chunk_size=8192):
+                        if chunk:
+                            f.write(chunk)
+                out_urls.append(f"{media_url.rstrip('/')}/menu_sites/{site_slug}/{fname}")
+            except Exception:
+                continue
+        if out_urls:
+            meta = dict(meta)
+            meta["images"] = out_urls
+        return meta
+    except Exception:
+        return meta
+@csrf_exempt
+def business_images_lookup(request: HttpRequest):
+    if request.method != "POST":
+        return JsonResponse({"detail": "Method not allowed"}, status=405)
+    try:
+        data: Dict[str, Any] = {}
+        if request.content_type and "application/json" in request.content_type:
+            data = json.loads(request.body.decode("utf-8") or "{}")
+        name = str(data.get("name") or request.POST.get("name") or "").strip()
+        city = str(data.get("city") or request.POST.get("city") or "").strip()
+        state = str(data.get("state") or request.POST.get("state") or "").strip()
+        if not name or not city or not state:
+            return JsonResponse({"detail": "name, city, and state are required"}, status=400)
+        urls = _google_cse_image_search(name, city, state, num=5)
+        urls = _validate_image_urls(urls, max_count=3)
+        return JsonResponse({"images": urls})
+    except Exception as exc:
+        return JsonResponse({"detail": f"Images lookup error: {exc}"}, status=500)
 
 @csrf_exempt
 def login_or_register(request: HttpRequest):

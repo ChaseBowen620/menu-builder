@@ -15,3 +15,12 @@ The following packages should be updated for best compatibility with the install
 Your project may not work correctly until you install the expected versions of the packages.
 Waiting on http://localhost:8081
 Logs for your project will appear below.
+Error: ENOENT: no such file or directory, watch '/home/ubuntu/restaurant-menu/frontend/dist/assets/node_modules/@react-navigation/elements/lib'
+    at FSWatcher.<computed> (node:internal/fs/watchers:247:19)
+    at Object.watch (node:fs:2491:36)
+    at NodeWatcher._watchdir (/home/ubuntu/restaurant-menu/frontend/node_modules/metro-file-map/src/watchers/NodeWatcher.js:89:24)
+    at /home/ubuntu/restaurant-menu/frontend/node_modules/metro-file-map/src/watchers/NodeWatcher.js:26:14
+    at Walker.<anonymous> (/home/ubuntu/restaurant-menu/frontend/node_modules/metro-file-map/src/watchers/common.js:81:31)
+    at Walker.emit (node:events:524:28)
+    at /home/ubuntu/restaurant-menu/frontend/node_modules/walker/lib/walker.js:69:16
+    at FSReqCallback.oncomplete (node:fs:188:23)

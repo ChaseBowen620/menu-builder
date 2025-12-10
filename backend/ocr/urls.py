@@ -11,6 +11,7 @@ from .views import (
     checkout_cancel_page,
     list_user_sites,
     business_meta_lookup,
+    business_images_lookup,
 )
 
 urlpatterns = [
@@ -25,6 +26,7 @@ urlpatterns = [
     path("site/cancel/", checkout_cancel_page, name="checkout_cancel"),
     path("sites/list/", list_user_sites, name="list_user_sites"),
     path("business/meta/", business_meta_lookup, name="business_meta_lookup"),
+    path("business/images/", business_images_lookup, name="business_images_lookup"),
 ]
 
 
